@@ -62,6 +62,7 @@ SIGIL = {
     "limits": "限",
     "bloodbattle": "闘",
     "territories": "域",
+    "war": "戦",
     "incentives": "賞",
     "ranking": "位",
 }
