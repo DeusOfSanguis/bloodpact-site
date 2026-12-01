@@ -95,6 +95,15 @@
       "cover_image": "blood-moon.jpg"
     },
     {
+      "slug": "war",
+      "source": "вручную",
+      "title": "Война кланов",
+      "nav": "Война кланов",
+      "cover_uptitle": "Пакт крови",
+      "cover_title": "Война кланов",
+      "cover_image": "blood-moon.jpg"
+    },
+    {
       "slug": "incentives",
       "source": "https://bloodpact-yufu.tilda.ws/incentives",
       "title": "Поощрения",
