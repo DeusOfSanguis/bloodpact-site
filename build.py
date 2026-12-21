@@ -57,6 +57,7 @@ SIGIL = {
     "index": "血",
     "law": "法",
     "elevation": "昇",
+    "rituals": "儀",
     "squads": "族",
     "scars": "傷",
     "limits": "限",

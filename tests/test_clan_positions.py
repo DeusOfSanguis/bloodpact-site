@@ -47,11 +47,13 @@ class ClanPositionsTests(unittest.TestCase):
     def test_there_is_no_separate_council_page(self):
         self.assertNotIn('council', [p['slug'] for p in self.data['pages']])
 
-    def test_incentives_use_only_one_item_per_reward(self):
+    def test_incentives_are_abolished_except_blood_gift(self):
         source = Path('content/incentives.html').read_text(encoding='utf-8')
         page = build.render_fragment(source, self.data)
-        self.assertIn('в каждом поощрении используется только один пункт', page)
-        self.assertIn('выбирает один пункт из списка', page)
+        self.assertIn('Система поощрений упразднена', page)
+        self.assertIn('Дар Крови', page)
+        self.assertIn('только Мудзан Кибуцуджи', page)
+        self.assertNotIn('Поощрение 1 категории', page)
 
 
 if __name__ == '__main__':

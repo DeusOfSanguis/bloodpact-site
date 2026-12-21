@@ -50,6 +50,15 @@
       "cover_image": "blood-moon.jpg"
     },
     {
+      "slug": "rituals",
+      "source": "вручную",
+      "title": "Ритуалы",
+      "nav": "Ритуалы",
+      "cover_uptitle": "Пакт крови",
+      "cover_title": "Ритуалы",
+      "cover_image": "blood-moon.jpg"
+    },
+    {
       "slug": "squads",
       "source": "https://bloodpact-yufu.tilda.ws/squads",
       "title": "Кланы",
@@ -107,7 +116,7 @@
       "slug": "incentives",
       "source": "https://bloodpact-yufu.tilda.ws/incentives",
       "title": "Поощрения",
-      "nav": "Поощрения",
+      "nav": null,
       "cover_uptitle": "Пакт крови",
       "cover_title": "Поощрения",
       "cover_image": "blood-moon.jpg"
