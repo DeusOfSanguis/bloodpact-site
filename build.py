@@ -109,6 +109,73 @@ def page_href(page):
     return "index.html" if page["slug"] == "index" else page["slug"] + ".html"
 
 
+def nav_pages(data):
+    """Вкладки, которые показываются в меню, кодексе и подвале.
+
+    site.show_tabs = false — скрыть все вкладки, кроме главной;
+    page.hidden = true — скрыть конкретную вкладку
+    (страницы при этом остаются доступны по прямой ссылке)."""
+    if (data.get("site") or {}).get("show_tabs") is False:
+        return []
+    return [p for p in data["pages"] if p.get("nav") and not p.get("hidden")]
+
+
+# Транслитерация для автоякорей заголовков (совпадает с админкой).
+TRANSLIT = {
+    "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "e",
+    "ж": "zh", "з": "z", "и": "i", "й": "y", "к": "k", "л": "l", "м": "m",
+    "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "у": "u",
+    "ф": "f", "х": "h", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "sch",
+    "ъ": "", "ы": "y", "ь": "", "э": "e", "ю": "yu", "я": "ya",
+}
+HEADING_RE = re.compile(r"<h([2-6])(\s[^>]*)?>(.*?)</h\1\s*>", re.I | re.S)
+
+
+def slugify_anchor(text):
+    """Текст → латинский id для ссылки («Выговоры» → vygovory)."""
+    plain = html.unescape(re.sub(r"<[^>]+>", "", text or "")).strip().lower()
+    out = []
+    for ch in plain:
+        if ch in TRANSLIT:
+            out.append(TRANSLIT[ch])
+        elif ("a" <= ch <= "z") or ("0" <= ch <= "9"):
+            out.append(ch)
+        elif ch in " _-":
+            out.append("-")
+    slug = re.sub(r"-+", "-", "".join(out)).strip("-")[:60].strip("-")
+    return slug or "section"
+
+
+def add_heading_anchors(fragment):
+    """Ставит перед заголовками без id невидимые якоря <span id=...>.
+
+    Ссылка на текст другой вкладки: {{link:law#vygovory|Читать}}.
+    Комментарии HTML не трогаем."""
+    explicit = set(re.findall(r'\bid\s*=\s*["\']([^"\']+)["\']', fragment))
+    used = set()
+
+    def uniq(base):
+        slug = base
+        n = 1
+        while slug in explicit or slug in used:
+            n += 1
+            slug = f"{base}-{n}"
+        used.add(slug)
+        return slug
+
+    def repl(m):
+        if re.search(r'\bid\s*=', m.group(2) or "", re.I):
+            return m.group(0)
+        slug = uniq(slugify_anchor(m.group(3)))
+        return f'<span class="anchor" id="{slug}" aria-hidden="true"></span>' + m.group(0)
+
+    parts = re.split(r"(<!--.*?-->)", fragment, flags=re.S)
+    for i, part in enumerate(parts):
+        if i % 2 == 0:
+            parts[i] = HEADING_RE.sub(repl, part)
+    return "".join(parts)
+
+
 def page_path(page):
     """Путь страницы на сайте — как на Tilda: / , /law/, /squads/ …
     (./index.html, ./law/index.html, …)."""
@@ -136,7 +203,16 @@ def resolve_asset(name, data, prefix=""):
 
 
 def render_fragment(fragment, data, prefix="", kind="site"):
-    """Подставляет {{img:файл}} и {{page:раздел}} в тексте страницы."""
+    """Подставляет в тексте страницы:
+    {{img:файл}}                    — картинка из assets/img/;
+    {{page:slug}} / {{page:slug#id}} — ссылка на раздел сайта (и якорь на нём);
+    {{link:slug#id|Текст}}          — готовая ссылка на вкладку или её текст
+                                      ({{link:#id|Текст}} — на текст этой же вкладки);
+    плюс общие вставки (цитаты, кланы, рейтинги)."""
+    slugs = {p["slug"] for p in data["pages"]}
+    hidden = {p["slug"] for p in data["pages"] if p.get("hidden")}
+    mark = "\x00bp-hidden-link\x00"
+
     def repl_img(m):
         name = m.group(1)
         if name not in data["assets"] and not os.path.exists(os.path.join(IMG_DIR, name)):
@@ -144,19 +220,46 @@ def render_fragment(fragment, data, prefix="", kind="site"):
         return resolve_asset(name, data, prefix)
 
     def repl_page(m):
-        slug = m.group(1)
-        if slug not in {p["slug"] for p in data["pages"]}:
+        slug, anchor = m.group(1), m.group(2) or ""
+        if slug not in slugs:
             return m.group(0)
-        return page_url(data, slug, kind, prefix)
+        if slug in hidden:
+            # Вкладка скрыта: ссылка на неё убирается, но страница остаётся
+            # доступна по прямой ссылке (/slug/).
+            return mark + anchor
+        href = page_url(data, slug, kind, prefix)
+        return href + ("#" + anchor if anchor else "")
+
+    def repl_link(m):
+        target = (m.group(1) or "").strip()
+        text = (m.group(2) or "").strip()
+        if not target:
+            return m.group(0)
+        if target.startswith("#"):
+            return f'<a href="{target}">{text}</a>'
+        slug, _, anchor = target.partition("#")
+        if slug not in slugs:
+            return m.group(0)
+        if slug in hidden:
+            return text
+        href = page_url(data, slug, kind, prefix)
+        if anchor:
+            href += "#" + anchor
+        return f'<a href="{href}">{text}</a>'
 
     out = re.sub(r"\{\{img:([^}]+)\}\}", repl_img, fragment)
-    out = re.sub(r"\{\{page:([a-z0-9_-]+)\}\}", repl_page, out)
+    out = re.sub(r"\{\{page:([a-z0-9_-]+)(?:#([A-Za-z0-9_-]+))?\}\}", repl_page, out)
+    out = re.sub(r"\{\{link:([^|}]+)\|([^}]*)\}\}", repl_link, out)
     out = out.replace("{{marquee}}", render_marquee(data, False))
     out = out.replace("{{marquee:reverse}}", render_marquee(data, True))
     out = out.replace("{{squads}}", render_squads(data))
     out = out.replace("{{ranking-top}}", render_ranking_top(data))
     out = out.replace("{{clan-ranking-top}}", render_clan_ranking_top(data))
-    return out
+    if mark in out:
+        out = re.sub(r'<a\b[^>]*href=["\']' + re.escape(mark) + r'[^"\']*["\'][^>]*>(.*?)</a>',
+                     r'\1', out, flags=re.I | re.S)
+        out = out.replace(mark, "")
+    return add_heading_anchors(out)
 
 
 # ---------------------------------------------------------------- шапка ---
@@ -178,9 +281,8 @@ def render_nav(data, current_page):
         + f' data-nav-title="Пакт крови" data-nav-sigil="{SIGIL["index"]}">'
         + f'<i>{SIGIL["index"]}</i><span>Пакт</span></a>'
     )
-    for p in data["pages"]:
-        if not p.get("nav"):
-            continue
+    visible = nav_pages(data)
+    for p in visible:
         on = p["slug"] == current_page["slug"]
         seals.append(
             f'<a class="seal{" seal--on" if on else ""}" href="{up}{page_path(p)}"'
@@ -188,33 +290,43 @@ def render_nav(data, current_page):
             + f' data-nav-title="{html.escape(p["title"])}" data-nav-sigil="{html.escape(_sigil(p))}">'
             + f'<i>{html.escape(_sigil(p))}</i><span>{html.escape(p["nav"])}</span></a>'
         )
+    prev_arrow = next_arrow = ""
+    if visible:
+        prev_arrow = ('<button class="nav__seals-arrow nav__seals-arrow--prev" type="button" '
+                      'data-seals-prev aria-label="Предыдущие разделы">‹</button>')
+        next_arrow = ('<button class="nav__seals-arrow nav__seals-arrow--next" type="button" '
+                      'data-seals-next aria-label="Следующие разделы">›</button>')
+    burger = "" if not visible else (
+        '<button class="nav__burger" data-menu-open aria-label="Открыть кодекс">'
+        '<span class="nav__burger-k">鬼</span><span class="nav__burger-t">Кодекс</span></button>'
+    )
     return (
         '<header class="nav">'
         '<div class="nav__in">'
         f'<a class="nav__logo" href="{home}"><span class="nav__drop">{SIGIL["index"]}</span>'
         f'<span>{html.escape(site["home_label"]).replace("·", "<i>·</i>")}</span></a>'
         '<div class="nav__seals" data-seals>'
-        '<button class="nav__seals-arrow nav__seals-arrow--prev" type="button" data-seals-prev aria-label="Предыдущие разделы">‹</button>'
-        '<div class="nav__seals-track">'
+        + prev_arrow
+        + '<div class="nav__seals-track">'
         + "".join(seals) +
         "</div>"
-        '<button class="nav__seals-arrow nav__seals-arrow--next" type="button" data-seals-next aria-label="Следующие разделы">›</button>'
-        "</div>"
-        '<button class="nav__burger" data-menu-open aria-label="Открыть кодекс">'
-        '<span class="nav__burger-k">鬼</span><span class="nav__burger-t">Кодекс</span></button>'
+        + next_arrow
+        + "</div>"
+        + burger +
         "</div></header>"
     )
 
 
 def render_mmenu(data, current_page):
     """Кодекс — переключение разделов печатями, а не списком ссылок."""
+    visible = nav_pages(data)
+    if not visible:
+        return ""
     up = rel_prefix(current_page)
     home = "./" if current_page["slug"] == "index" else up
     cards = []
     entries = [("index", "Главная", "Клятва крови", home, SIGIL["index"])]
-    for p in data["pages"]:
-        if not p.get("nav"):
-            continue
+    for p in visible:
         entries.append((p["slug"], p["title"], p["nav"], up + page_path(p), _sigil(p)))
     for i, (slug, title, short, href, sig) in enumerate(entries):
         on = " on" if slug == current_page["slug"] else ""
@@ -346,12 +458,25 @@ def render_marquee(data=None, reverse=False):
 
 # ------------------------------------------------------- списки из data/ ---
 
-def render_squad_card(sq, parent_name=None, is_sub=False, is_special=False):
+def render_squad_card(sq, parent_name=None, is_sub=False, is_special=False, collapsible=False):
     """Карточка клана/поглощённого клана из content/data/squads.json.
     parent_name — название родительского клана (для поглощённых кланов);
-    is_sub — поглощённый клан; is_special — самостоятельное особое объединение."""
-    tag = "h4" if is_sub else "h3"
-    parts = [f'<{tag} class="squad">{html.escape(str(sq.get("name", "")).strip())}</{tag}>']
+    is_sub — поглощённый клан; is_special — самостоятельное особое объединение;
+    collapsible — поглощённый клан выводится свёрнутым <details>."""
+    title = html.escape(str(sq.get("name", "")).strip())
+    if collapsible and is_sub:
+        parts = [
+            '<details class="squad-card squad-card--sub squad-sub">',
+            '<summary class="squad-sub__head">'
+            '<span class="squad-sub__k" aria-hidden="true">↳</span>'
+            f'<span class="squad-sub__name">{title}</span>'
+            '<span class="squad-sub__more" aria-hidden="true">раскрыть</span>'
+            "</summary>",
+            '<div class="squad-sub__body">',
+        ]
+    else:
+        tag = "h4" if is_sub else "h3"
+        parts = [f'<{tag} class="squad">{title}</{tag}>']
     if is_special:
         parts.append('<p class="squad-parent"><strong>Особое объединение</strong></p>')
     elif not is_sub:
@@ -420,8 +545,109 @@ def render_squad_card(sq, parent_name=None, is_sub=False, is_special=False):
         parts.append(
             f'<p class="note note--exception">{strong}{html.escape(note_text)}</p>'
         )
+    module = render_clan_module(sq)
+    if module:
+        parts.append(module)
+    lore = render_squad_lore(sq)
+    if lore:
+        parts.append(lore)
+    if collapsible and is_sub:
+        parts += ["</div>", "</details>"]
+        return "\n".join(parts)
     cls = "squad-card squad-card--sub" if is_sub else "squad-card squad-card--main"
     return f'<div class="{cls}">\n' + "\n".join(parts) + "\n</div>"
+
+
+def _lore_inline(text):
+    """Мини-разметка лора: **жирный**, *курсив*, строки-заголовки (#…)."""
+    value = re.sub(r"^#{1,6}\s*", "", (text or "").strip())
+    value = html.escape(value)
+    value = re.sub(r"\*\*\*(.+?)\*\*\*",
+                   lambda m: f"<strong><em>{m.group(1).strip()}</em></strong>", value)
+    value = re.sub(r"\*\*(.+?)\*\*",
+                   lambda m: f"<strong>{m.group(1).strip()}</strong>", value)
+    value = re.sub(r"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)",
+                   lambda m: f"<em>{m.group(1).strip()}</em>", value)
+    return value
+
+
+def render_squad_lore(sq):
+    """Лор отряда/клана: сворачиваемый блок с текстом (поле lore в squads.json).
+    Поддерживает разметку: **жирный**, *курсив*, строки-цитаты, начинающиеся с >."""
+    lore = str(sq.get("lore", "") or "").strip()
+    if not lore:
+        return ""
+    blocks = []
+    quote = []
+
+    def flush_quote():
+        if quote:
+            inner = "".join(f"<p>{_lore_inline(q)}</p>" for q in quote if q)
+            if inner:
+                blocks.append(f'<blockquote class="squad-lore__quote">{inner}</blockquote>')
+            quote.clear()
+
+    for raw in lore.replace("\r\n", "\n").split("\n"):
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith(">"):
+            quote.append(line.lstrip(">").strip())
+        elif line.startswith("#"):
+            flush_quote()
+            blocks.append(f'<h4 class="squad-lore__title">{_lore_inline(line)}</h4>')
+        else:
+            flush_quote()
+            blocks.append(f"<p>{_lore_inline(line)}</p>")
+    flush_quote()
+    if not blocks:
+        return ""
+    return (
+        '<details class="squad-lore">\n'
+        '<summary><span class="squad-lore__k" aria-hidden="true">語</span>'
+        '<span>Лор отряда</span>'
+        '<span class="squad-lore__more" aria-hidden="true">история</span></summary>\n'
+        '<div class="squad-lore__body">\n' + "\n".join(blocks) + "\n</div>\n"
+        "</details>"
+    )
+
+
+def render_clan_module(sq):
+    """Клановый модуль под конкретным кланом: бонус за резонанс, роль на ивентах,
+    список резонансов. Поля из content/data/squads.json (правятся в админке)."""
+    bonus = str(sq.get("resonance_bonus", "") or "").strip()
+    role = str(sq.get("event_role", "") or "").strip()
+    resonances = [str(r).strip() for r in (sq.get("resonances") or []) if str(r).strip()]
+    if not (bonus or role or resonances):
+        return ""
+    out = [
+        '<div class="squad-module">',
+        '<p class="squad-module__cap"><span class="squad-module__k" aria-hidden="true">共</span>Клановый модуль</p>',
+    ]
+    if bonus:
+        out.append(
+            f'<p class="squad-module__row"><span>Бонус за резонанс</span>'
+            f'<strong>{html.escape(bonus)}</strong></p>'
+        )
+    if role:
+        out.append(
+            f'<p class="squad-module__row"><span>Роль на ивентах</span>'
+            f'<strong>{html.escape(role)}</strong></p>'
+        )
+    if resonances:
+        out.append('<ul class="squad-module__list">')
+        for item in resonances:
+            chunks = re.split(r"\s+[—–]\s+", item, maxsplit=1)
+            if len(chunks) == 2 and chunks[0].strip():
+                out.append(
+                    f'<li><strong>{html.escape(chunks[0].strip())}</strong> '
+                    f'{html.escape(chunks[1].strip())}</li>'
+                )
+            else:
+                out.append(f'<li>{html.escape(item)}</li>')
+        out.append('</ul>')
+    out.append('</div>')
+    return "\n".join(out)
 
 
 def render_squads(data):
@@ -429,21 +655,24 @@ def render_squads(data):
     затем следующий основной клан и его поглощённые кланы, и так далее
     (порядок и вложенность — из content/data/squads.json: у клана есть subs).
     Каждый основной клан выводится отдельной группой (секцией), поглощённые кланы —
-    вложенным блоком внутри неё. Особые объединения из special идут отдельно."""
+    вложенным блоком внутри неё. Особые объединения из special идут отдельно.
+    Кланы с hidden: true на сайте не показываются (в админке остаются)."""
     squads = ((data.get("lists") or {}).get("squads") or {}).get("squads") or []
+    squads = [sq for sq in squads if not sq.get("hidden")]
     groups = []
     for sq in squads:
         group = ['<section class="s squad-group">', render_squad_card(sq)]
-        subs = sq.get("subs") or []
+        subs = [sub for sub in (sq.get("subs") or []) if not sub.get("hidden")]
         if subs:
             group.append('<div class="squad-subs">')
             group.append('<p class="squad-subs__cap">Поглощённые кланы</p>')
             for sub in subs:
-                group.append(render_squad_card(sub, parent_name=sq.get("name"), is_sub=True))
+                group.append(render_squad_card(sub, parent_name=sq.get("name"), is_sub=True, collapsible=True))
             group.append("</div>")
         group.append("</section>")
         groups.append("\n".join(group))
     special = ((data.get("lists") or {}).get("squads") or {}).get("special") or []
+    special = [sq for sq in special if not sq.get("hidden")]
     if special:
         groups.append('<section class="s"><h2>Особые объединения</h2><p>Эти объединения находятся вне обычной системы высших и поглощённых кланов.</p></section>')
         for sq in special:
@@ -510,10 +739,9 @@ def render_footer(data, current_page):
     quote = data["quotes"]["footer"]
     up = rel_prefix(current_page)
     links = []
-    for p in data["pages"]:
-        if not p.get("nav"):
-            continue
+    for p in nav_pages(data):
         links.append(f'<a href="{up}{page_path(p)}">{html.escape(p["nav"])}</a>')
+    nav_html = ('<div class="footer__nav">' + "".join(links) + "</div>") if links else ""
     return (
         '<footer class="footer">'
         '<div class="footer__glow"></div>'
@@ -525,7 +753,7 @@ def render_footer(data, current_page):
         + render_quote(quote["text"], quote["author"], "footer__quote")
         + "</div>"
         '<div class="footer__side">'
-        '<div class="footer__nav">' + "".join(links) + "</div>"
+        + nav_html +
         '<a class="btn btn--ghost" href="#top">↑&nbsp;&nbsp;Наверх</a>'
         "</div>"
         "</div>"

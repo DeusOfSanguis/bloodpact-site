@@ -29,7 +29,7 @@
       "hero_title_2": "КРОВИ",
       "hero_quote": "Я — живое существо, бесконечно близкое к совершенству.",
       "cover_image": "blood-moon.jpg",
-      "hero_quote_author": "Мудзан Кибуцуджи · Прародитель демонов"
+      "hero_quote_author": "Мудзан Кибуцуджи "
     },
     {
       "slug": "law",
@@ -42,11 +42,11 @@
     },
     {
       "slug": "elevation",
-      "source": "https://bloodpact-yufu.tilda.ws/elevation",
-      "title": "Возвышение крови",
+      "source": "вручную",
+      "title": "Возвышение",
       "nav": "Возвышение",
       "cover_uptitle": "Пакт крови",
-      "cover_title": "Возвышение крови",
+      "cover_title": "Возвышение",
       "cover_image": "blood-moon.jpg"
     },
     {
@@ -69,11 +69,11 @@
     },
     {
       "slug": "scars",
-      "source": "https://bloodpact-yufu.tilda.ws/scars",
-      "title": "Шрамы",
-      "nav": "Шрамы",
+      "source": "вручную",
+      "title": "Кровавый Отклик",
+      "nav": "Кровавый Отклик",
       "cover_uptitle": "Пакт крови",
-      "cover_title": "Шрамы демонов без клана",
+      "cover_title": "Кровавый Отклик",
       "cover_image": "blood-moon.jpg"
     },
     {
@@ -83,7 +83,8 @@
       "nav": "Пределы",
       "cover_uptitle": "Пакт крови",
       "cover_title": "Пределы",
-      "cover_image": "blood-moon.jpg"
+      "cover_image": "blood-moon.jpg",
+      "hidden": true
     },
     {
       "slug": "bloodbattle",

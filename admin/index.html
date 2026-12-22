@@ -543,6 +543,18 @@
   .board__special { margin-top:18px; }
   .board__col--special { border-style:dashed; border-color:rgba(216,188,82,.28); }
   .board__col--special .board__head { cursor:default; }
+  /* Скрытые кланы в интерактивной схеме: остаются на месте, но приглушены */
+  .board__col.is-hidden, .board__col--special.is-hidden, .chip.is-hidden { opacity:.5; }
+  .board__col.is-hidden .board__head, .board__col--special.is-hidden .board__head { border-style:dashed; }
+  .board__vis {
+    flex:0 0 auto; margin-left:auto; padding:2px 7px; border:1px solid var(--line);
+    border-radius:999px; background:transparent; color:var(--muted); font-size:10px;
+    line-height:1.5; cursor:pointer;
+  }
+  .board__vis:hover { color:var(--bone); border-color:var(--gold); }
+  .board__vis.on { color:var(--err); border-color:rgba(255,92,92,.5); background:rgba(255,92,92,.1); }
+  .chip__vis { padding:0 5px; min-width:0; font-size:10px; }
+  .clan-hidden-tag { color:var(--err); font-size:11px; font-weight:600; }
 
   /* Перетаскивание лун мышью */
   body.is-moon-dragging { cursor:grabbing; user-select:none; }
@@ -788,13 +800,15 @@
         </div>
         <label>Мета-описание (SEO)</label>
         <textarea data-path="site.description"></textarea>
+        <div class="checkline" style="margin-top:12px"><input type="checkbox" id="site-show-tabs" data-path="site.show_tabs" data-type="bool"><span>Показывать вкладки в меню сайта (кроме главной)</span></div>
+        <p class="hint">Если снять галочку — на всём сайте остаётся только главная: печати разделов в шапке, кодекс и ссылки в подвале скрываются. Сами страницы не удаляются и открываются по прямой ссылке.</p>
       </div>
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
           <h2 style="margin:0">Все вкладки сайта (порядок, обложки, меню)</h2>
           <button class="ghost mini" id="add-tab-from-manager">+ Добавить новую вкладку</button>
         </div>
-        <p class="hint">Здесь можно переименовывать разделы, менять порядок кнопок в меню (↑/↓), скрывать их из меню или удалять.</p>
+        <p class="hint">Здесь можно переименовывать разделы, менять порядок кнопок в меню (↑/↓), скрывать их из меню или удалять. Галочка «Скрыть вкладку с сайта» убирает раздел из шапки, кодекса и подвала — он останется доступен только по прямой ссылке (<code>/slug/</code>).</p>
         <div id="pages-list"></div>
       </div>
     </div>
@@ -1625,7 +1639,8 @@ async function loadSquads() {
 function emptySquad(name) {
   return {
     name: name || "Новый клан", parent_label: "", parent: "", owner_rank: "", owner_name: "",
-    overseers: [], description: "", tasks_label: "Задачи клана:", tasks: [],
+    overseers: [], description: "", lore: "", tasks_label: "Задачи клана:", tasks: [],
+    resonance_bonus: "", event_role: "", resonances: [], hidden: false,
     note_label: "", note_text: "", subs: [],
   };
 }
@@ -1703,10 +1718,12 @@ function renderSquadBoard() {
   if (!root || !m) return;
   const mains = mainSquads();
   const totalSubs = mains.reduce((n, sq) => n + clanSubs(sq).length, 0);
+  const hiddenCount = mains.reduce((n, sq) => n + (sq.hidden ? 1 : 0) + clanSubs(sq).filter(x => x.hidden).length, 0)
+    + (m.special || []).filter(x => x.hidden).length;
   root.innerHTML = `
     <div class="board__top">
       <div class="board__top-title">Основные и поглощённые кланы</div>
-      <div class="board__top-stats">${mains.length} основных · ${totalSubs} поглощённых</div>
+      <div class="board__top-stats">${mains.length} основных · ${totalSubs} поглощённых${hiddenCount ? ` · скрыто: ${hiddenCount}` : ""}</div>
     </div>
     <div class="board__promote" data-drop="promote" title="Перетащите сюда поглощённый клан">
       <span class="board__promote-sigil" aria-hidden="true">昇</span>
@@ -1728,11 +1745,13 @@ function renderSquadBoard() {
 }
 
 function boardSpecialCardHtml(sq, i) {
+  const hidden = !!sq.hidden;
   return `
-    <section class="board__col board__col--special" data-special="${i}">
+    <section class="board__col board__col--special${hidden ? " is-hidden" : ""}" data-special="${i}">
       <header class="board__head" title="Особое объединение вне схемы кланов">
         <span class="board__grip" aria-hidden="true">異</span>
         <span class="board__title">${escapeHtml(clanName(sq))}</span>
+        <button type="button" class="board__vis${hidden ? " on" : ""}" data-act="clan-toggle-hidden" data-special="${i}" aria-pressed="${hidden}" title="${hidden ? "Клан скрыт с сайта — нажмите, чтобы показать" : "Клан показывается на сайте — нажмите, чтобы скрыть"}" aria-label="${hidden ? "Показать клан на сайте" : "Скрыть клан с сайта"}">${hidden ? "◌" : "◉"}</button>
       </header>
       <div class="board__moons">${moonTagsHtml(sq, null, null, i)}</div>
     </section>`;
@@ -1740,11 +1759,13 @@ function boardSpecialCardHtml(sq, i) {
 
 function boardColumnHtml(sq, gi) {
   const subs = clanSubs(sq);
+  const hidden = !!sq.hidden;
   return `
-    <section class="board__col" data-main="${gi}">
+    <section class="board__col${hidden ? " is-hidden" : ""}" data-main="${gi}">
       <header class="board__head" draggable="true" data-drag="main" data-g="${gi}" title="Перетащите, чтобы изменить порядок основных кланов">
         <span class="board__grip" aria-hidden="true">⋮⋮</span>
         <span class="board__title">${escapeHtml(clanName(sq))}</span>
+        <button type="button" class="board__vis${hidden ? " on" : ""}" data-act="clan-toggle-hidden" data-g="${gi}" aria-pressed="${hidden}" title="${hidden ? "Клан скрыт с сайта — нажмите, чтобы показать" : "Клан показывается на сайте — нажмите, чтобы скрыть"}" aria-label="${hidden ? "Показать клан на сайте" : "Скрыть клан с сайта"}">${hidden ? "◌" : "◉"}</button>
         <span class="board__count" title="Поглощённых кланов: ${subs.length}">${subs.length}</span>
       </header>
       <div class="board__moons">${moonTagsHtml(sq, gi, null)}</div>
@@ -1753,10 +1774,12 @@ function boardColumnHtml(sq, gi) {
 }
 
 function boardChipHtml(sub, gi, si) {
+  const hidden = !!sub.hidden;
   return `
-    <div class="chip" draggable="true" data-drag="sub" data-g="${gi}" data-s="${si}">
+    <div class="chip${hidden ? " is-hidden" : ""}" draggable="true" data-drag="sub" data-g="${gi}" data-s="${si}">
       <span class="chip__grip" aria-hidden="true">⠿</span>
       <span class="chip__name" role="button" tabindex="0" data-open-clan data-g="${gi}" data-s="${si}" title="Открыть клан в редакторе">${escapeHtml(clanName(sub))}</span>
+      <button type="button" class="chip__btn chip__vis${hidden ? " on" : ""}" data-act="clan-toggle-hidden" data-g="${gi}" data-s="${si}" aria-pressed="${hidden}" title="${hidden ? "Клан скрыт с сайта — нажмите, чтобы показать" : "Клан показывается на сайте — нажмите, чтобы скрыть"}" aria-label="${hidden ? "Показать клан на сайте" : "Скрыть клан с сайта"}">${hidden ? "◌" : "◉"}</button>
       <button type="button" class="chip__btn" data-act="clan-make-main" data-g="${gi}" data-s="${si}" title="Вынести в основные кланы" aria-label="Вынести «${escapeAttr(clanName(sub))}» в основные кланы">↑</button>
       <span class="chip__moons">${moonTagsHtml(sub, gi, si)}</span>
     </div>`;
@@ -1871,7 +1894,7 @@ function renderSquadList() {
     det.dataset.clanKey = "main:" + gi;
     det.dataset.clanType = "main";
     det.innerHTML = `
-      <summary>Клан: ${escapeHtml(clanName(sq))}${subs.length ? " · поглощённых кланов: " + subs.length : ""}</summary>
+      <summary>Клан: ${escapeHtml(clanName(sq))}${subs.length ? " · поглощённых кланов: " + subs.length : ""}<span class="clan-hidden-tag" data-hidden-tag="squads.${gi}">${sq.hidden ? " · скрыт с сайта" : ""}</span></summary>
       ${clanTypeSwitchHtml(gi, null)}
       ${squadFieldsHtml(`squads.${gi}`, sq)}
       ${filter === "main" ? "" : `
@@ -1910,7 +1933,7 @@ function renderSpecialCards(root) {
     det.dataset.clanKey = `special:${i}`;
     det.dataset.clanType = "special";
     det.innerHTML = `
-      <summary>Особое объединение: ${escapeHtml(clanName(sq))}</summary>
+      <summary>Особое объединение: ${escapeHtml(clanName(sq))}<span class="clan-hidden-tag" data-hidden-tag="special.${i}">${sq.hidden ? " · скрыто с сайта" : ""}</span></summary>
       <div class="clan-type">
         <span class="clan-type__label">Тип объединения</span>
         <div class="seg" role="group" aria-label="Тип объединения">
@@ -1937,7 +1960,7 @@ function renderSubCard(gi, si, sub, parentName) {
   det.dataset.clanKey = `sub:${gi}:${si}`;
   det.dataset.clanType = "sub";
   det.innerHTML = `
-    <summary>Поглощённый клан: ${escapeHtml(clanName(sub))}</summary>
+    <summary>Поглощённый клан: ${escapeHtml(clanName(sub))}<span class="clan-hidden-tag" data-hidden-tag="squads.${gi}.subs.${si}">${sub.hidden ? " · скрыт с сайта" : ""}</span></summary>
     ${clanTypeSwitchHtml(gi, si)}
     ${subOwnerHtml(gi, si)}
     ${squadFieldsHtml(`squads.${gi}.subs.${si}`, sub, parentName)}
@@ -1979,6 +2002,9 @@ function squadFieldsHtml(p, sq, parentName, isSpecial = false) {
     </div>
     <label>Описание</label>
     <textarea data-path="${p}.description">${escapeHtml(sq.description || "")}</textarea>
+    <label>Лор отряда (на сайте — раскрывающийся блок «Лор отряда»; по абзацу на строку)</label>
+    <textarea data-path="${p}.lore" style="min-height:140px" placeholder="История отряда...">${escapeHtml(sq.lore || "")}</textarea>
+    <div class="checkline"><input type="checkbox" data-path="${p}.hidden" data-type="bool" id="clan-hidden-${String(p).replace(/[^a-zA-Z0-9_-]+/g, "-")}" ${sq.hidden ? "checked" : ""}><span>Скрыть клан на сайте (не показывать в разделе «Кланы»; в админке и интерактивной схеме остаётся)</span></div>
     <div class="pair moon-editor" data-moon-editor="${p}">
       <b style="font-size:13px;letter-spacing:.04em">Смотрящие луны</b>
       <p class="hint">Добавьте луну по имени, типу и рангу. Она появится в соответствующей группе смотрящих.</p>
@@ -2000,6 +2026,22 @@ function squadFieldsHtml(p, sq, parentName, isSpecial = false) {
     </div>
     <label>Задачи (по одной на строку)</label>
     <textarea data-lines="${p}.tasks">${escapeHtml((sq.tasks || []).join("\n"))}</textarea>
+    <div class="pair clan-module-editor">
+      <b style="font-size:13px;letter-spacing:.04em">Клановый модуль (показывается на сайте под этим кланом)</b>
+      <p class="hint">Бонус за резонанс, роль на ивентах и список резонансов из раздела «Кланы».</p>
+      <div class="row">
+        <div>
+          <label>Бонус за резонанс (кратко)</label>
+          <input type="text" data-path="${p}.resonance_bonus" value="${escapeAttr(sq.resonance_bonus || "")}" placeholder="Дуэли 1 на 1, дисциплина">
+        </div>
+        <div>
+          <label>Роль на ивентах</label>
+          <input type="text" data-path="${p}.event_role" value="${escapeAttr(sq.event_role || "")}" placeholder="Вырезание сильных истребов и Столпов">
+        </div>
+      </div>
+      <label>Резонансы (по одному на строку, формат «+2 крови — условие»)</label>
+      <textarea data-lines="${p}.resonances">${escapeHtml((sq.resonances || []).join("\n"))}</textarea>
+    </div>
     <div class="row">
       <div>
         <label>Подпись примечания (например «Исключение»)</label>
@@ -2144,6 +2186,32 @@ function handleClanAction(act, btn) {
   const g = +btn.dataset.g;
   const hasS = btn.dataset.s !== undefined && btn.dataset.s !== "";
   const s = hasS ? +btn.dataset.s : null;
+
+  if (act === "clan-toggle-hidden") {
+    let sq, path;
+    if (btn.dataset.special !== undefined) {
+      const i = +btn.dataset.special;
+      sq = (state.models.squads.special || [])[i];
+      path = `special.${i}`;
+    } else if (hasS) {
+      const owner = mains[g];
+      sq = owner ? clanSubs(owner)[s] : null;
+      path = `squads.${g}.subs.${s}`;
+    } else {
+      sq = mains[g];
+      path = `squads.${g}`;
+    }
+    if (!sq) return;
+    sq.hidden = !sq.hidden;
+    renderSquadBoard();
+    const cb = document.getElementById(`clan-hidden-${String(path).replace(/[^a-zA-Z0-9_-]+/g, "-")}`);
+    if (cb) cb.checked = !!sq.hidden;
+    const tag = document.querySelector(`[data-hidden-tag="${path}"]`);
+    if (tag) tag.textContent = sq.hidden ? (path.startsWith("special.") ? " · скрыто с сайта" : " · скрыт с сайта") : "";
+    markDirty("squads");
+    flashBoard(`«${clanName(sq)}» ${sq.hidden ? "скрыт с сайта" : "снова показывается на сайте"}`);
+    return;
+  }
 
   if (act === "open-clan") { openClanCard(g, s); return; }
 
@@ -2467,6 +2535,7 @@ document.addEventListener("pointerup", (e) => {
 document.addEventListener("pointercancel", () => moonEndDrag());
 
 $("#squad-board").addEventListener("dragstart", (e) => {
+  if (e.target.closest("button")) { e.preventDefault(); return; }
   const src = e.target.closest("[data-drag]");
   if (!src) return;
   clanDrag.payload = {
@@ -2776,6 +2845,8 @@ function renderPagesList() {
   $('[data-path="site.domain"]').value = (pData.site && pData.site.domain) || "";
   $('[data-path="site.home_label"]').value = (pData.site && pData.site.home_label) || "";
   $('[data-path="site.description"]').value = (pData.site && pData.site.description) || "";
+  const showTabs = $("#site-show-tabs");
+  if (showTabs) showTabs.checked = !(pData.site && pData.site.show_tabs === false);
 
   const root = $("#pages-list");
   root.innerHTML = "";
@@ -2784,7 +2855,7 @@ function renderPagesList() {
     const det = document.createElement("details");
     det.className = "block";
     det.innerHTML = `
-      <summary><span class="badge-sigil">${escapeHtml(p.sigil || (isIndex ? "血" : "鬼"))}</span> ${escapeHtml(p.title || p.slug)} (<code>/${escapeHtml(p.slug)}/</code>) ${p.nav ? `· меню: <b>${escapeHtml(p.nav)}</b>` : '· <i style="color:var(--muted)">скрыто из меню</i>'}</summary>
+      <summary><span class="badge-sigil">${escapeHtml(p.sigil || (isIndex ? "血" : "鬼"))}</span> ${escapeHtml(p.title || p.slug)} (<code>/${escapeHtml(p.slug)}/</code>) ${p.hidden ? '· <i style="color:var(--err)">скрыта с сайта</i>' : p.nav ? `· меню: <b>${escapeHtml(p.nav)}</b>` : '· <i style="color:var(--muted)">скрыто из меню</i>'}</summary>
       <div class="row">
         <div>
           <label>Заголовок страницы (title)</label>
@@ -2799,6 +2870,7 @@ function renderPagesList() {
           <input type="text" data-path="pages.${pi}.sigil" value="${escapeAttr(p.sigil || "")}" placeholder="血">
         </div>
       </div>
+      ${isIndex ? "" : `<div class="checkline"><input type="checkbox" data-path="pages.${pi}.hidden" data-type="bool" id="page-hidden-${pi}" ${p.hidden ? "checked" : ""}><span>Скрыть вкладку с сайта — убрать из шапки, кодекса и подвала (страница останется доступна только по прямой ссылке <code>/${escapeHtml(p.slug)}/</code>)</span></div>`}
       <div class="row">
         <div>
           <label>Подзаголовок на обложке</label>
@@ -2920,6 +2992,184 @@ async function loadHtmlPage(slug) {
   renderPageEditor(slug);
 }
 
+/* ================== ССЫЛКИ НА ДРУГИЕ ВКЛАДКИ И ИХ ТЕКСТ (якоря) ================== */
+// Транслитерация должна совпадать с build.py (slugify_anchor / add_heading_anchors).
+const ANCHOR_TRANSLIT = {
+  "а":"a","б":"b","в":"v","г":"g","д":"d","е":"e","ё":"e","ж":"zh","з":"z","и":"i","й":"y",
+  "к":"k","л":"l","м":"m","н":"n","о":"o","п":"p","р":"r","с":"s","т":"t","у":"u","ф":"f",
+  "х":"h","ц":"ts","ч":"ch","ш":"sh","щ":"sch","ъ":"","ы":"y","ь":"","э":"e","ю":"yu","я":"ya",
+};
+function anchorSlug(text) {
+  let out = "";
+  for (const ch of String(text || "").trim().toLowerCase()) {
+    if (Object.prototype.hasOwnProperty.call(ANCHOR_TRANSLIT, ch)) out += ANCHOR_TRANSLIT[ch];
+    else if (/[a-z0-9]/.test(ch)) out += ch;
+    else if (/[\s_-]/.test(ch)) out += "-";
+  }
+  let slug = out.replace(/-+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/g, "");
+  return slug || "section";
+}
+function cleanAnchor(value) {
+  return String(value || "").trim().replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+}
+function collectAnchors(html) {
+  const holder = document.createElement("div");
+  holder.innerHTML = html || "";
+  const explicit = new Set(Array.from(holder.querySelectorAll("[id]")).map(el => el.id));
+  const used = new Set();
+  const seen = new Set();
+  const out = [];
+  holder.querySelectorAll("h2,h3,h4,h5,h6").forEach(h => {
+    let id = h.id;
+    let auto = false;
+    if (!id) {
+      const base = anchorSlug(h.textContent);
+      id = base;
+      let n = 1;
+      while (explicit.has(id) || used.has(id)) { n += 1; id = base + "-" + n; }
+      used.add(id);
+      auto = true;
+    }
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    const text = (h.textContent || "").replace(/\s+/g, " ").trim().slice(0, 70);
+    out.push({ id, label: (auto ? "заголовок · " : "заголовок (id) · ") + (text || id) });
+  });
+  holder.querySelectorAll("[id]").forEach(el => {
+    if (/^H[2-6]$/.test(el.tagName) || seen.has(el.id)) return;
+    seen.add(el.id);
+    const text = (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60);
+    out.push({ id: el.id, label: "блок <" + el.tagName.toLowerCase() + "> · " + (text || el.id) });
+  });
+  return out;
+}
+async function pageAnchors(tabKey) {
+  if (state.models[tabKey] && typeof state.models[tabKey].html === "string") {
+    return collectAnchors(state.models[tabKey].html);
+  }
+  const pageSlug = tabKey.slice(5);
+  try {
+    const f = await getFile(`content/${pageSlug}.html`);
+    return collectAnchors(f.text || "");
+  } catch (err) {
+    return [];
+  }
+}
+function fillLinkHelper(slug) {
+  const helper = document.querySelector(`[data-link-helper="${slug}"]`);
+  if (!helper) return;
+  const pageSel = helper.querySelector("[data-link-page]");
+  const pages = (state.models._pages && state.models._pages.pages) || [];
+  const current = slug.slice(5);
+  pageSel.innerHTML = pages.map(p =>
+    `<option value="${escapeAttr(p.slug)}">${escapeHtml(p.title || p.nav || p.slug)}${p.hidden ? " (скрыта)" : ""}</option>`
+  ).join("");
+  if (pages.some(p => p.slug === current)) pageSel.value = current;
+  loadLinkAnchors(slug);
+}
+async function loadLinkAnchors(slug) {
+  const helper = document.querySelector(`[data-link-helper="${slug}"]`);
+  if (!helper) return;
+  const pageSel = helper.querySelector("[data-link-page]");
+  const anchorSel = helper.querySelector("[data-link-anchor]");
+  const hint = helper.querySelector("[data-link-hint]");
+  const targetSlug = pageSel.value || slug.slice(5);
+  const prev = anchorSel.value;
+  anchorSel.innerHTML = '<option value="">— вся вкладка целиком —</option>';
+  const anchors = await pageAnchors("page-" + targetSlug);
+  if (!helper.isConnected) return;
+  anchors.forEach(a => {
+    const opt = document.createElement("option");
+    opt.value = a.id;
+    opt.textContent = a.label;
+    anchorSel.appendChild(opt);
+  });
+  if (prev && Array.from(anchorSel.options).some(o => o.value === prev)) anchorSel.value = prev;
+  if (hint) hint.textContent = anchors.length
+    ? `На вкладке якорей: ${anchors.length}. Выберите вкладку или конкретный текст, впишите надпись и нажмите «Вставить в текст» — туда, где последний раз стоял курсор.`
+    : "На этой вкладке пока нет якорей: можно вставить ссылку на вкладку целиком, либо задать якорь у блока (поле «Якорь») и повторить.";
+}
+
+// Последнее поле ввода, в которое вставится ссылка (запоминаем курсор и для contenteditable).
+let lastEditable = null;
+let lastRange = null;
+document.addEventListener("focusin", (e) => {
+  const t = e.target;
+  if (!t || !t.closest) return;
+  if (t.closest("[data-link-helper]")) return;
+  if (t.matches("textarea, input[type='text'], [contenteditable='true']") && t.closest(".tab-page")) lastEditable = t;
+});
+document.addEventListener("selectionchange", () => {
+  const sel = window.getSelection();
+  const ae = document.activeElement;
+  if (!sel || !sel.rangeCount || !ae || !ae.matches || !ae.matches("[contenteditable='true']")) return;
+  if (!ae.closest(".tab-page")) return;
+  lastRange = sel.getRangeAt(0).cloneRange();
+});
+document.addEventListener("change", (e) => {
+  const el = e.target;
+  if (el && el.matches && el.matches("[data-link-page]")) loadLinkAnchors(el.dataset.linkPage);
+});
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-link-insert]");
+  if (!btn) return;
+  insertLinkMacro(btn);
+});
+function insertLinkMacro(btn) {
+  const editorSlug = btn.dataset.linkInsert;
+  const helper = btn.closest("[data-link-helper]");
+  if (!helper) return;
+  const pageSel = helper.querySelector("[data-link-page]");
+  const anchorSel = helper.querySelector("[data-link-anchor]");
+  const textInput = helper.querySelector("[data-link-text]");
+  const hint = helper.querySelector("[data-link-hint]");
+  const targetSlug = pageSel.value;
+  const anchor = anchorSel.value;
+  const text = (textInput.value || "").trim();
+  if (!targetSlug) { if (hint) hint.textContent = "Сначала выберите вкладку."; return; }
+  if (!text) {
+    if (hint) hint.textContent = "Введите текст ссылки — то, что будет написано на сайте.";
+    textInput.focus();
+    return;
+  }
+  const current = editorSlug.slice(5);
+  const target = (targetSlug === current && anchor) ? "#" + anchor : targetSlug + (anchor ? "#" + anchor : "");
+  const macro = `{{link:${target}|${text}}}`;
+  const field = lastEditable;
+  const valid = field && document.body.contains(field) && field.closest(".tab-page") &&
+    field.closest(".tab-page").id === "tab-" + editorSlug;
+  if (!valid) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(macro).catch(() => {});
+    if (hint) hint.textContent = "Ссылка скопирована в буфер: " + macro + " — кликните в нужное поле и вставьте (или нажмите кнопку ещё раз).";
+    return;
+  }
+  if (field.isContentEditable) {
+    field.focus();
+    let range = lastRange;
+    if (!range || !field.contains(range.startContainer)) {
+      range = document.createRange();
+      range.selectNodeContents(field);
+      range.collapse(false);
+    }
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.execCommand("insertText", false, macro);
+  } else {
+    const start = typeof field.selectionStart === "number" ? field.selectionStart : field.value.length;
+    const end = typeof field.selectionEnd === "number" ? field.selectionEnd : start;
+    const val = field.value;
+    field.value = val.slice(0, start) + macro + val.slice(end);
+    field.focus();
+    const pos = start + macro.length;
+    try { field.setSelectionRange(pos, pos); } catch (err) {}
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  if (hint) hint.textContent = "Вставлено: " + macro + " (после сохранения и сборки станет обычной ссылкой).";
+  textInput.value = "";
+  anchorSel.value = "";
+}
+
 function renderPageEditor(slug) {
   const container = $("#page-editor-" + slug);
   if (!container) return;
@@ -2933,8 +3183,18 @@ function renderPageEditor(slug) {
       <button class="${mode === 'code' ? 'on' : ''}" data-pagemode="code" data-slug="${slug}">💻 HTML-код</button>
       <button class="${mode === 'preview' ? 'on' : ''}" data-pagemode="preview" data-slug="${slug}">👁 Живой предпросмотр</button>
     </div>
+    <div class="link-helper" data-link-helper="${slug}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)">
+      <span style="font-size:12px;color:var(--muted);font-weight:600">🔗 Ссылка на вкладку или её текст:</span>
+      <select data-link-page="${slug}" aria-label="Вкладка, куда ведёт ссылка"></select>
+      <select data-link-anchor="${slug}" aria-label="Текст или блок на вкладке"><option value="">— вся вкладка целиком —</option></select>
+      <input type="text" data-link-text="${slug}" placeholder="Текст ссылки" style="flex:1 1 140px;min-width:120px" aria-label="Текст ссылки">
+      <button type="button" class="ghost mini" data-link-insert="${slug}">Вставить в текст</button>
+      <span class="hint" data-link-hint="${slug}" style="flex:1 1 100%;margin:0"></span>
+    </div>
     <div id="page-view-${slug}"></div>
   `;
+
+  fillLinkHelper(slug);
 
   const view = $("#page-view-" + slug);
   if (mode === "preview") {
@@ -3006,6 +3266,10 @@ function renderSectionsList(slug, sections) {
           <label>Класс секции</label>
           <input type="text" data-sec-cls="${slug}.${si}" value="${escapeAttr(sec.cls || "s")}" placeholder="s, s center, s narrow">
         </div>
+        <div style="flex:0 0 190px;min-width:150px">
+          <label>Якорь секции (id для ссылки)</label>
+          <input type="text" data-sec-anchor="${slug}.${si}" value="${escapeAttr(sec.id || "")}" placeholder="например zakon">
+        </div>
       </div>
       <div class="sec-items" data-sec-items="${slug}.${si}"></div>
       <div class="item-toolbar" style="margin-top:14px">
@@ -3044,6 +3308,10 @@ function renderSectionItem(slug, si, ii, it) {
           <label>Текст заголовка</label>
           <input type="text" data-item-field="text" data-slug="${slug}" data-si="${si}" data-ii="${ii}" value="${escapeAttr(it.text || "")}">
         </div>
+        <div style="flex:0 0 170px;min-width:120px">
+          <label>Якорь (id; пусто — авто)</label>
+          <input type="text" data-item-anchor="1" data-slug="${slug}" data-si="${si}" data-ii="${ii}" value="${escapeAttr(it.anchor || "")}" placeholder="auto">
+        </div>
       </div>
       <div class="item-toolbar">
         <button class="ghost mini" data-act="item-up" data-slug="${slug}" data-si="${si}" data-ii="${ii}">↑</button>
@@ -3069,6 +3337,10 @@ function renderSectionItem(slug, si, ii, it) {
           <label>Содержимое (поддерживается HTML-разметка &lt;strong&gt; и т.д.)</label>
           <textarea data-item-field="text" data-slug="${slug}" data-si="${si}" data-ii="${ii}">${escapeHtml(it.text || "")}</textarea>
         </div>
+        <div style="flex:0 0 170px;min-width:120px">
+          <label>Якорь абзаца (id для ссылки)</label>
+          <input type="text" data-item-anchor="1" data-slug="${slug}" data-si="${si}" data-ii="${ii}" value="${escapeAttr(it.anchor || "")}" placeholder="например vazhno">
+        </div>
       </div>
       <div class="item-toolbar">
         <button class="ghost mini" data-act="item-up" data-slug="${slug}" data-si="${si}" data-ii="${ii}">↑</button>
@@ -3086,6 +3358,10 @@ function renderSectionItem(slug, si, ii, it) {
     `).join("");
     div.innerHTML = `
       <label>${it.ordered ? 'Нумерованный список (OL)' : 'Маркированный список (UL)'} · выделите текст и используйте Ctrl+B / Ctrl+I для форматирования</label>
+      <div class="row"><div style="flex:0 0 170px;min-width:120px">
+        <label>Якорь списка (id для ссылки)</label>
+        <input type="text" data-item-anchor="1" data-slug="${slug}" data-si="${si}" data-ii="${ii}" value="${escapeAttr(it.anchor || "")}" placeholder="например spisok">
+      </div></div>
       <div class="list-items-box">${listItems}</div>
       <div class="item-toolbar" style="margin-top:6px">
         <button class="ghost mini" data-act="li-add" data-slug="${slug}" data-si="${si}" data-ii="${ii}">+ Добавить пункт списка</button>
@@ -3140,7 +3416,7 @@ function parseHtmlSections(html) {
     const tag = child.tagName.toLowerCase();
     if (tag === "section") {
       pushCurrent();
-      sections.push({ cls: child.className, attrs: attributesOf(child), items: Array.from(child.childNodes).filter(n => n.nodeType === Node.ELEMENT_NODE || n.nodeType === Node.COMMENT_NODE || (n.textContent || "").trim()).map(nodeToItem) });
+      sections.push({ cls: child.className, id: child.getAttribute("id") || "", attrs: attributesOf(child), items: Array.from(child.childNodes).filter(n => n.nodeType === Node.ELEMENT_NODE || n.nodeType === Node.COMMENT_NODE || (n.textContent || "").trim()).map(nodeToItem) });
     } else if (tag === "hr") {
       pushCurrent();
       sections.push({ type: "hr", html: child.outerHTML });
@@ -3200,8 +3476,9 @@ function nodeToItem(el) {
     return { type: "raw", html: wrapper.innerHTML };
   }
   const tag = el.tagName.toLowerCase();
+  const attrs = (el) => attributesOf(el).filter(([name]) => name !== "id");
   if (tag === "h2" || tag === "h3" || tag === "h4") {
-    return { type: tag, attrs: attributesOf(el), text: el.innerHTML };
+    return { type: tag, attrs: attrs(el), anchor: el.getAttribute("id") || "", text: el.innerHTML };
   }
   if (tag === "p") {
     let noteType = "";
@@ -3210,13 +3487,20 @@ function nodeToItem(el) {
     else if (el.classList.contains("note--addition")) noteType = "addition";
     else if (el.classList.contains("note--example")) noteType = "example";
     else if (el.classList.contains("note")) noteType = "note";
-    return { type: "p", attrs: attributesOf(el), noteType: noteType, text: el.innerHTML };
+    return { type: "p", attrs: attrs(el), anchor: el.getAttribute("id") || "", noteType: noteType, text: el.innerHTML };
   }
   if ((tag === "ul" || tag === "ol") && Array.from(el.children).every(li => li.tagName === "LI" && !li.attributes.length && !li.querySelector("ul, ol"))) {
     const items = Array.from(el.querySelectorAll(":scope > li")).map(li => li.innerHTML.trim());
-    return { type: "list", attrs: attributesOf(el), ordered: tag === "ol", items: items };
+    return { type: "list", attrs: attrs(el), anchor: el.getAttribute("id") || "", ordered: tag === "ol", items: items };
   }
   return { type: "raw", html: el.outerHTML };
+}
+
+function withAnchor(attrs, anchor) {
+  const out = (attrs || []).filter(([name]) => name !== "id");
+  const id = String(anchor || "").trim();
+  if (id) out.push(["id", id]);
+  return out;
 }
 
 function serializeHtmlSections(sections) {
@@ -3224,9 +3508,9 @@ function serializeHtmlSections(sections) {
     if (sec.type === "passthrough") return sec.html || "";
     if (sec.type === "hr") return sec.html || "<hr>";
     const inner = (sec.items || []).map(it => {
-      if (["h2", "h3", "h4"].includes(it.type)) return elementHtml(it.type, it.attrs, it.text || "");
+      if (["h2", "h3", "h4"].includes(it.type)) return elementHtml(it.type, withAnchor(it.attrs, it.anchor), it.text || "");
       if (it.type === "p") {
-        const attrs = (it.attrs || []).filter(([name]) => name !== "class");
+        const attrs = withAnchor((it.attrs || []).filter(([name]) => name !== "class"), it.anchor);
         const classes = ((it.attrs || []).find(([name]) => name === "class") || ["", ""])[1]
           .split(/\s+/).filter(c => c && !["lead", "note", "note--exception", "note--addition", "note--example"].includes(c));
         if (it.noteType === "lead") classes.push("lead");
@@ -3237,11 +3521,12 @@ function serializeHtmlSections(sections) {
         if (classes.length) attrs.push(["class", classes.join(" ")]);
         return elementHtml("p", attrs, it.text || "");
       }
-      if (it.type === "list") return elementHtml(it.ordered ? "ol" : "ul", it.attrs, (it.items || []).map(li => `<li>${li || ""}</li>`).join("\n"));
+      if (it.type === "list") return elementHtml(it.ordered ? "ol" : "ul", withAnchor(it.attrs, it.anchor), (it.items || []).map(li => `<li>${li || ""}</li>`).join("\n"));
       return it.html || "";
     }).join("\n");
     if (sec.root) return inner;
-    const attrs = (sec.attrs || []).filter(([name]) => name !== "class");
+    const attrs = (sec.attrs || []).filter(([name]) => name !== "class" && name !== "id");
+    if (sec.id) attrs.push(["id", String(sec.id).trim()]);
     if (sec.cls) attrs.push(["class", sec.cls]);
     return elementHtml("section", attrs, "\n" + inner + "\n");
   }).join("\n\n") + "\n";
@@ -3443,7 +3728,7 @@ document.addEventListener("click", async (e) => {
   // Тип клана и схема кланов
   if (act === "clan-make-special" || act === "special-make-main" || act === "special-make-sub" ||
       act === "special-pick-confirm" || act === "clan-make-main" || act === "clan-make-sub" ||
-      act === "clan-pick-confirm" || act === "clan-pick-cancel") {
+      act === "clan-pick-confirm" || act === "clan-pick-cancel" || act === "clan-toggle-hidden") {
     if (state.tab === "squads") handleClanAction(act, actBtn);
     return;
   }
@@ -3520,7 +3805,31 @@ document.addEventListener("click", async (e) => {
 /* ================== ПРИВЯЗКА ПОЛЕЙ ВВОДА ================== */
 document.addEventListener("input", (e) => {
   const el = e.target;
-  
+
+  if (el.dataset.itemAnchor !== undefined) {
+    const slug = el.dataset.slug, si = +el.dataset.si, ii = +el.dataset.ii;
+    const sections = parseHtmlSections(state.models[slug].html || "");
+    const item = sections[si] && sections[si].items && sections[si].items[ii];
+    if (item) {
+      item.anchor = cleanAnchor(el.value);
+      state.models[slug].html = serializeHtmlSections(sections);
+      markDirty(slug);
+    }
+    return;
+  }
+
+  if (el.dataset.secAnchor !== undefined) {
+    const [slug, siStr] = el.dataset.secAnchor.split(".");
+    const si = +siStr;
+    const sections = parseHtmlSections(state.models[slug].html || "");
+    if (sections[si]) {
+      sections[si].id = cleanAnchor(el.value);
+      state.models[slug].html = serializeHtmlSections(sections);
+      markDirty(slug);
+    }
+    return;
+  }
+
   if (el.dataset.rawField !== undefined) {
     const slug = el.dataset.slug, si = +el.dataset.si, ii = +el.dataset.ii;
     const sections = parseHtmlSections(state.models[slug].html || "");
@@ -3592,6 +3901,11 @@ document.addEventListener("input", (e) => {
     setPath(model, el.dataset.path, val);
     markDirty(state.tab);
     if (state.tab === "squads" && el.dataset.path.includes("overseers")) renderMoons();
+    if (state.tab === "squads" && el.dataset.path.endsWith(".hidden")) {
+      renderSquadBoard();
+      const tag = document.querySelector(`[data-hidden-tag="${el.dataset.path}"]`);
+      if (tag) tag.textContent = el.checked ? (el.dataset.path.startsWith("special.") ? " · скрыто с сайта" : " · скрыт с сайта") : "";
+    }
     if (el.dataset.path.endsWith(".name") && el.closest("details.block")) {
       const det = el.closest("details.block");
       updateClanSummary(det, el.value);
@@ -3605,12 +3919,27 @@ function updateClanSummary(det, name) {
   const sum = det.querySelector("summary");
   if (!sum) return;
   const isSub = det.dataset.clanType === "sub";
-  if (det.dataset.clanType === "special") { sum.textContent = "Особое объединение: " + (name || "Без названия"); return; }
-  const text = (isSub ? "Поглощённый клан: " : "Клан: ") + (name || "Без названия");
-  if (isSub) { sum.textContent = text; return; }
-  const g = +String(det.dataset.clanKey || "main:0").split(":")[1];
-  const n = clanSubs(mainSquads()[g]).length;
-  sum.textContent = text + (n ? " · поглощённых кланов: " + n : "");
+  let text;
+  if (det.dataset.clanType === "special") text = "Особое объединение: " + (name || "Без названия");
+  else {
+    text = (isSub ? "Поглощённый клан: " : "Клан: ") + (name || "Без названия");
+    if (!isSub) {
+      const g = +String(det.dataset.clanKey || "main:0").split(":")[1];
+      const n = clanSubs(mainSquads()[g]).length;
+      if (n) text += " · поглощённых кланов: " + n;
+    }
+  }
+  const key = String(det.dataset.clanKey || "");
+  const [kind, a, b] = key.split(":");
+  const path = kind === "main" ? `squads.${a}` : kind === "sub" ? `squads.${a}.subs.${b}` : kind === "special" ? `special.${a}` : "";
+  const sq = path ? getPath(state.models.squads, path) : null;
+  const hidden = !!(sq && sq.hidden);
+  const tag = document.createElement("span");
+  tag.className = "clan-hidden-tag";
+  if (path) tag.dataset.hiddenTag = path;
+  tag.textContent = hidden ? (kind === "special" ? " · скрыто с сайта" : " · скрыт с сайта") : "";
+  sum.textContent = text;
+  sum.appendChild(tag);
 }
 
 // Название в схеме обновляется сразу при вводе, без полной перерисовки.

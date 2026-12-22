@@ -2677,7 +2677,7 @@ body.embed .hero__crest { display: none; }
 .article .s .squad-card--sub {
   position: relative;
   margin-top: 20px;
-  padding: 18px 20px 6px;
+  padding: 0;
   border: 1px solid rgba(237, 228, 214, 0.16);
   border-left: 2px solid rgba(211, 19, 42, 0.6);
   border-radius: 14px;
@@ -2693,7 +2693,251 @@ body.embed .hero__crest { display: none; }
   height: 1px;
   background: rgba(211, 19, 42, 0.4);
 }
+/* Поглощённый клан свёрнут по умолчанию: шапка-<summary> как бывший заголовок h4.squad. */
+.article .s .squad-card--sub > .squad-sub__head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 13px 20px 12px 60px;
+  list-style: none;
+  cursor: pointer;
+  border-bottom: 1px solid rgba(211, 19, 42, 0.32);
+  border-radius: 13px 13px 0 0;
+  background: linear-gradient(90deg, rgba(211, 19, 42, 0.18), rgba(211, 19, 42, 0.02) 70%);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(15px, 1.8vw, 18px);
+  letter-spacing: 0.045em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  color: var(--bone);
+  user-select: none;
+}
+.article .s .squad-card--sub > .squad-sub__head::-webkit-details-marker { display: none; }
+.article .s .squad-card--sub > .squad-sub__head::marker { content: ""; }
+.article .s .squad-card--sub:not([open]) > .squad-sub__head { border-bottom-color: transparent; border-radius: 13px; }
+.article .s .squad-card--sub > .squad-sub__head:hover { color: var(--ember); }
+.article .s .squad-sub__k {
+  position: absolute;
+  left: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgba(211, 19, 42, 0.45);
+  border-radius: 8px;
+  background: rgba(211, 19, 42, 0.14);
+  color: var(--ember);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0;
+}
+.article .s .squad-sub__more {
+  margin-left: auto;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: lowercase;
+  color: var(--ash);
+}
+.article .s .squad-sub__more::after {
+  content: "▾";
+  display: inline-block;
+  margin-left: 6px;
+  transition: transform 0.25s;
+}
+.article .s .squad-card--sub[open] .squad-sub__more::after { transform: rotate(180deg); }
+.article .s .squad-sub__body { padding: 16px 20px 8px; }
 .article .s .squad-card--sub p { font-size: 15px; }
+/* Клановый модуль под конкретным кланом: резонансы и роль на ивентах. */
+.article .s .squad-module {
+  max-width: 74ch;
+  margin: 18px 0 6px;
+  padding: 14px 16px 12px;
+  border: 1px solid rgba(237, 228, 214, 0.14);
+  border-left: 3px solid rgba(211, 19, 42, 0.75);
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(211, 19, 42, 0.1), rgba(8, 5, 12, 0.35) 65%);
+}
+.article .s .squad-module__cap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ember);
+}
+.article .s .squad-module__k {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid rgba(211, 19, 42, 0.45);
+  border-radius: 6px;
+  background: rgba(211, 19, 42, 0.15);
+  color: var(--ember);
+  font-size: 11px;
+  letter-spacing: 0;
+}
+.article .s .squad-module__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 10px;
+  margin: 0 0 6px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.article .s .squad-module__row span {
+  flex: 0 0 auto;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ash);
+}
+.article .s .squad-module__row strong {
+  color: var(--bone);
+  font-size: 14px;
+  font-weight: 700;
+}
+.article .s .squad-module__list {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+}
+.article .s .squad-module__list li {
+  margin: 0;
+  padding: 7px 12px 7px 28px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ash);
+  background: rgba(237, 228, 214, 0.045);
+}
+.article .s .squad-module__list li::before {
+  left: 11px;
+  top: 15px;
+  width: 5px;
+  height: 5px;
+}
+.article .s .squad-module__list li strong {
+  margin-right: 4px;
+  color: var(--ember);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Лор отряда: раскрывающийся блок внутри карточки клана. */
+.article .s .squad-lore {
+  max-width: 74ch;
+  margin: 16px 0 6px;
+  border: 1px solid rgba(237, 228, 214, 0.14);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(237, 228, 214, 0.04), rgba(8, 5, 12, 0.35));
+  overflow: hidden;
+}
+.article .s .squad-lore > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  cursor: pointer;
+  list-style: none;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--bone);
+  background: linear-gradient(90deg, rgba(211, 19, 42, 0.14), transparent 72%);
+  user-select: none;
+}
+.article .s .squad-lore > summary::-webkit-details-marker { display: none; }
+.article .s .squad-lore > summary:hover { color: var(--ember); }
+.article .s .squad-lore__k {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid rgba(211, 19, 42, 0.45);
+  border-radius: 7px;
+  background: rgba(211, 19, 42, 0.14);
+  color: var(--ember);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.article .s .squad-lore__more {
+  margin-left: auto;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: lowercase;
+  color: var(--ash);
+}
+.article .s .squad-lore__more::after {
+  content: "▾";
+  display: inline-block;
+  margin-left: 6px;
+  transition: transform 0.25s;
+}
+.article .s .squad-lore[open] .squad-lore__more::after { transform: rotate(180deg); }
+.article .s .squad-lore__body {
+  padding: 4px 16px 16px;
+  border-top: 1px solid rgba(237, 228, 214, 0.08);
+}
+.article .s .squad-lore__body p {
+  margin: 12px 0 0;
+  color: var(--ash);
+  font-size: 14.5px;
+  line-height: 1.7;
+}
+.article .s .squad-lore__body p:first-child { margin-top: 14px; color: var(--bone); }
+.article .s .squad-lore__body strong { color: var(--bone); font-weight: 700; }
+.article .s .squad-lore__body em { color: var(--bone); font-style: italic; }
+.article .s .squad-lore__body .squad-lore__title {
+  margin: 18px 0 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--blood);
+  color: var(--ember);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+.article .s .squad-lore__body .squad-lore__title:first-child { margin-top: 12px; }
+.article .s .squad-lore__quote {
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  border-left: 2px solid var(--blood);
+  border-radius: 0 10px 10px 0;
+  background: rgba(211, 19, 42, 0.08);
+}
+.article .s .squad-lore__body .squad-lore__quote p {
+  margin: 0;
+  color: var(--bone);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
 .article .s h4.squad {
   position: relative;
   margin: -18px -20px 14px;
@@ -2970,6 +3214,109 @@ body.embed .hero__crest { display: none; }
 
 .reprimand-reasons li { margin-bottom: 12px; }
 .reprimand-reasons li:last-child { margin-bottom: 0; }
+
+/* ===== Таблицы «Кровавый Отклик» и ритуалы ===== */
+.rtable-wrap {
+  margin: 18px 0 6px;
+  overflow-x: auto;
+  border: 1px solid rgba(237, 228, 214, 0.12);
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(211, 19, 42, 0.07), rgba(6, 3, 9, 0.55));
+  -webkit-overflow-scrolling: touch;
+}
+.rtable {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.rtable th {
+  padding: 14px 16px;
+  text-align: left;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--blood);
+  white-space: nowrap;
+  border-bottom: 1px solid rgba(211, 19, 42, 0.35);
+  background: rgba(211, 19, 42, 0.08);
+}
+.rtable td {
+  vertical-align: top;
+  padding: 14px 16px;
+  color: var(--bone);
+  border-bottom: 1px solid rgba(237, 228, 214, 0.08);
+}
+.rtable tbody tr:last-child td { border-bottom: 0; }
+.rtable ul { margin: 0; padding-left: 18px; }
+.rtable li { margin: 0 0 6px; font-size: 13.5px; color: var(--ash); }
+.rtable li:last-child { margin-bottom: 0; }
+.rtable li strong { color: var(--bone); }
+
+/* Ранги в колонке «Ранги» — вертикальная цепочка плашек, а не обычные пункты списка */
+.rtable ul.rank-list {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.rtable ul.rank-list li {
+  margin: 0;
+  padding: 3px 12px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.06em;
+  color: var(--bone);
+  background: rgba(211, 19, 42, 0.14);
+  border: 1px solid rgba(211, 19, 42, 0.45);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.article .s .rtable ul.rank-list li::before { content: none; display: none; }
+.rtable__sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ash);
+}
+
+.ritual {
+  position: relative;
+  margin: 16px 0 0;
+  padding: 20px 22px;
+  border: 1px solid rgba(237, 228, 214, 0.12);
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(211, 19, 42, 0.07), rgba(6, 3, 9, 0.5));
+}
+.ritual h3 { margin-top: 0; margin-bottom: 4px; }
+.ritual__role {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--blood);
+}
+.ritual > p:not(.ritual__role) { margin: 0 0 12px; color: var(--ash); }
+.ritual ul { margin: 0; padding-left: 18px; }
+.ritual li { margin: 0 0 6px; font-size: 13.5px; color: var(--ash); }
+.ritual li strong { color: var(--bone); }
+.ritual li:last-child { margin-bottom: 0; }
+
+@media (max-width: 720px) {
+  .rtable { min-width: 560px; font-size: 13px; }
+  .rtable th, .rtable td { padding: 11px 12px; }
+}
 
 </style>
 </head>
